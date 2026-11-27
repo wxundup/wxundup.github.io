@@ -1,0 +1,1 @@
+import{u as i}from"./vendor-core-DfaOB3Rn.js";import{R as n}from"./ResetProgressModal-D42jW5B5.js";import{r as a,l}from"./AsmrPopup-urQGi-61.js";const p=({workId:e,title:s,onClose:r})=>{const o=a(),m=l();return i(n,{isOpen:!!e,itemName:s,progressKind:"listening",listLabel:"my listening list",onClose:r,onConfirm:t=>{e&&(o.mutate({workId:e}),t&&m.mutate({id:e}))}})};export{p as A};

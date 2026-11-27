@@ -1,0 +1,1 @@
+import{u as s}from"./vendor-core-DfaOB3Rn.js";const r="_slider_1f1gi_15",c={switch:"_switch_1f1gi_1",slider:r},a=({isChecked:t,onChange:l,id:e,disabled:i=!1})=>s("label",{className:c.switch,htmlFor:e,children:[s("input",{type:"checkbox",id:e,checked:t,onChange:l,disabled:i}),s("span",{className:c.slider})]});export{a as T};

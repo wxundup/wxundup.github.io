@@ -1,0 +1,1 @@
+import{u as r}from"./vendor-core-DfaOB3Rn.js";import{I as s}from"./vendor-icons-C1Pj_eSX.js";const e="_errorBox_1n4sy_1",c="_icon_1n4sy_13",o={errorBox:e,icon:c},t=({message:n})=>r("div",{className:o.errorBox,children:[r(s,{name:"exclamation-triangle",className:o.icon}),r("span",{children:n})]});export{t as E};

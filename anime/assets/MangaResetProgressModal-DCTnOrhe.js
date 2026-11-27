@@ -1,0 +1,1 @@
+import{u as a}from"./vendor-core-DfaOB3Rn.js";import{R as i}from"./ResetProgressModal-D42jW5B5.js";import{t as n,h as g}from"./useMangaLibrary-BNYT5oux.js";const M=({mangaId:e,title:r,onClose:o})=>{const s=n(),t=g();return a(i,{isOpen:!!e,itemName:r,progressKind:"reading",listLabel:"my reading list",onClose:o,onConfirm:m=>{e&&(s.mutate({mangaId:e}),m&&t.mutate(e))}})};export{M};
