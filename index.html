@@ -426,7 +426,6 @@
       <button class="toggle-btn" id="manualToggle" onclick="toggleManual()" aria-pressed="false">OFF</button>
     </div>
     <input class="field-input" type="number" id="manualInput" placeholder="Enter custom gold price ($)" style="display:none" oninput="onManualInput()">
-    <label class="field-label">Coin formulas (shared live; use xau, lira21; blank = default)</label>
     <input class="field-input" type="email" id="adminEmail" placeholder="Admin email" autocomplete="username">
     <input class="field-input" type="password" id="adminPass" placeholder="Admin password" autocomplete="current-password">
     <button class="test-btn" onclick="adminLogin()">Log in</button>
@@ -992,6 +991,7 @@ async function adminLogin() {
   if (!res.ok) { msg.textContent = "Login failed"; return; }
   saveAuth({ token: d.idToken, refresh: d.refreshToken, exp: Date.now() + (d.expiresIn - 60) * 1000 });
   msg.textContent = "Logged in";
+  renderCoinInputs();
 }
 async function authToken() {
   const a = loadAuth();
@@ -1021,6 +1021,11 @@ async function setFormula(key, input) {
 function renderCoinInputs() {
   const el = document.getElementById("coinInputs");
   el.innerHTML = "";
+  if (!loadAuth()) return;
+  const head = document.createElement("label");
+  head.className = "field-label";
+  head.textContent = "Coin formulas (shared live; use xau, lira21; blank = default)";
+  el.append(head);
   for (const side in COINS) for (const [name, k, def] of COINS[side]) {
     const key = coinKey(side, name, k);
     const label = document.createElement("label");
