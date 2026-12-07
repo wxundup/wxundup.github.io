@@ -426,6 +426,12 @@
       <button class="toggle-btn" id="manualToggle" onclick="toggleManual()" aria-pressed="false">OFF</button>
     </div>
     <input class="field-input" type="number" id="manualInput" placeholder="Enter custom gold price ($)" style="display:none" oninput="onManualInput()">
+    <label class="field-label">Coin formulas (shared live; use xau, lira21; blank = default)</label>
+    <input class="field-input" type="email" id="adminEmail" placeholder="Admin email" autocomplete="username">
+    <input class="field-input" type="password" id="adminPass" placeholder="Admin password" autocomplete="current-password">
+    <button class="test-btn" onclick="adminLogin()">Log in</button>
+    <div class="toggle-desc" id="adminMsg" role="status"></div>
+    <div id="coinInputs"></div>
     <label class="field-label" for="pollInput">Poll interval (seconds)</label>
     <input class="field-input" type="number" id="pollInput" value="10" min="5" max="300">
     <label class="field-label">Appearance</label>
@@ -524,6 +530,7 @@ window.addEventListener("DOMContentLoaded", () => {
     buildLevel(view.level);
     chartTimer = setInterval(() => buildLevel(view.level), 30 * 60 * 1000); // refresh series every 30 min
   }
+  listenFormulas();
   startPolling();   // runs even if the chart library failed — prices stay live
 });
 
@@ -915,29 +922,117 @@ function roundBuy(v) { return Math.floor(v / 2) * 2; }
 
 // ── Calculations (gold) ────────────────────────────────
 // Rate formulas are the owner's market math — do not change the arithmetic.
-function calcSell(xau) {
-  const gram = (xau + 15) * 32.15, ounceSell = xau + 150;
-  const lira21 = ((gram * 0.88 / 1000) + 1) * 8 + 20;
-  return [
-    { name: "Lira", k: "21K", p: roundSell(lira21), buy: false },
-    { name: "Lira", k: "22K", p: roundSell(xau * 0.2354 + 70), buy: false },
-    { name: "Ounce", k: "24K", p: roundSell(ounceSell), buy: false },
-    { name: "Makhamsia", k: "21K", p: roundSell(lira21 * 5 + 50), buy: false },
-    { name: "Rashady", k: "21K", p: roundSell((lira21 / 8) * 7 + 5), buy: false },
-    { name: "50 Pesos", k: "21.6K", p: roundSell(xau * 1.2057 * 1.026 + 120), buy: false },
-    { name: "Khairy", k: "21K", p: roundSell(((xau * 32.15 * 0.88) / 1000) * 1.3), buy: false },
-  ];
+const COINS = {
+  sell: [
+    ["Lira", "21K", "(((xau + 15) * 32.15 * 0.88 / 1000) + 1) * 8 + 20"],
+    ["Lira", "22K", "xau * 0.2354 + 70"],
+    ["Ounce", "24K", "xau + 150"],
+    ["Makhamsia", "21K", "lira21 * 5 + 50"],
+    ["Rashady", "21K", "(lira21 / 8) * 7 + 5"],
+    ["50 Pesos", "21.6K", "xau * 1.2057 * 1.026 + 120"],
+    ["Khairy", "21K", "((xau * 32.15 * 0.88) / 1000) * 1.3"],
+  ],
+  buy: [
+    ["22k", "22K", "xau / 31.1 * 0.90 - 12"],
+    ["21k", "21K", "xau / 31.1 * 0.87 - 12"],
+    ["18k", "18K", "xau / 31.1 * 0.74 - 12"],
+    ["14k", "14K", "xau / 31.1 * 0.58 - 12"],
+    ["10k", "10K", "xau / 31.1 * 0.41 - 12"],
+  ],
+};
+const DB_URL = "https://jj-tracker-5b916-default-rtdb.firebaseio.com";
+let formulas = {};
+function coinKey(side, name, k) { return (side + "_" + name + "_" + k).replace(/\W/g, "_"); }
+function isSafeFormula(f) {
+  return typeof f === "string" && /^[\d\s.+\-*/()]*$/.test(f.replace(/\b(xau|lira21)\b/g, ""));
 }
+function evalFormula(f, xau, lira21) {
+  if (!isSafeFormula(f)) return NaN;
+  try { return Number(new Function("xau", "lira21", "return (" + f + ")")(xau, lira21)); }
+  catch (e) { return NaN; }
+}
+function calcSide(side, xau, round) {
+  let lira21 = NaN;
+  return COINS[side].map(([name, k, def]) => {
+    let v = evalFormula(formulas[coinKey(side, name, k)] ?? def, xau, lira21);
+    if (!isFinite(v)) v = evalFormula(def, xau, lira21);
+    if (side === "sell" && name === "Lira" && k === "21K") lira21 = v;
+    return { name, k, p: round(v) };
+  });
+}
+function calcSell(xau) { return calcSide("sell", xau, roundSell); }
+function calcBuy(xau) { return calcSide("buy", xau, roundBuy); }
 
-function calcBuy(xau) {
-  const gram = xau / 31.1;
-  return [
-    { name: "22k", k: "22K", p: roundBuy(gram * 0.90 - 12) },
-    { name: "21k", k: "21K", p: roundBuy(gram * 0.87 - 12) },
-    { name: "18k", k: "18K", p: roundBuy(gram * 0.74 - 12) },
-    { name: "14k", k: "14K", p: roundBuy(gram * 0.58 - 12) },
-    { name: "10k", k: "10K", p: roundBuy(gram * 0.41 - 12) },
-  ];
+function listenFormulas() {
+  const es = new EventSource(DB_URL + "/formulas.json");
+  es.addEventListener("put", (e) => {
+    const { path, data } = JSON.parse(e.data);
+    if (path === "/") formulas = data || {};
+    else if (data == null) delete formulas[path.slice(1)];
+    else formulas[path.slice(1)] = data;
+    updateUI();
+  });
+  es.addEventListener("patch", (e) => {
+    const { data } = JSON.parse(e.data);
+    for (const k in data) data[k] == null ? delete formulas[k] : (formulas[k] = data[k]);
+    updateUI();
+  });
+}
+const FB_KEY = "AIzaSyByVXoPz6UPRikE3JCxDGjK6cwHevn6knA";
+function loadAuth() { try { return JSON.parse(localStorage.getItem("jjtrader_auth")) || null; } catch (e) { return null; } }
+function saveAuth(a) { try { localStorage.setItem("jjtrader_auth", JSON.stringify(a)); } catch (e) {} }
+async function adminLogin() {
+  const msg = document.getElementById("adminMsg");
+  const res = await fetch("https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=" + FB_KEY, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ email: document.getElementById("adminEmail").value, password: document.getElementById("adminPass").value, returnSecureToken: true }),
+  });
+  const d = await res.json();
+  if (!res.ok) { msg.textContent = "Login failed"; return; }
+  saveAuth({ token: d.idToken, refresh: d.refreshToken, exp: Date.now() + (d.expiresIn - 60) * 1000 });
+  msg.textContent = "Logged in";
+}
+async function authToken() {
+  const a = loadAuth();
+  if (!a) return null;
+  if (Date.now() < a.exp) return a.token;
+  const res = await fetch("https://securetoken.googleapis.com/v1/token?key=" + FB_KEY, {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: "grant_type=refresh_token&refresh_token=" + encodeURIComponent(a.refresh),
+  });
+  if (!res.ok) return null;
+  const d = await res.json();
+  saveAuth({ token: d.id_token, refresh: d.refresh_token, exp: Date.now() + (d.expires_in - 60) * 1000 });
+  return d.id_token;
+}
+async function setFormula(key, input) {
+  const f = input.value.trim();
+  if (f && !isSafeFormula(f)) { input.style.borderColor = "#ef4444"; return; }
+  const token = await authToken();
+  const msg = document.getElementById("adminMsg");
+  if (!token) { input.style.borderColor = "#ef4444"; msg.textContent = "Log in to save formulas"; return; }
+  const res = await fetch(DB_URL + "/formulas/" + key + ".json?auth=" + token, f ? { method: "PUT", body: JSON.stringify(f) } : { method: "DELETE" })
+    .catch(() => null);
+  input.style.borderColor = res && res.ok ? "#22c55e" : "#ef4444";
+  if (!res || !res.ok) msg.textContent = "Save failed";
+}
+function renderCoinInputs() {
+  const el = document.getElementById("coinInputs");
+  el.innerHTML = "";
+  for (const side in COINS) for (const [name, k, def] of COINS[side]) {
+    const key = coinKey(side, name, k);
+    const label = document.createElement("label");
+    label.className = "toggle-desc";
+    label.textContent = `${side.toUpperCase()} ${name} ${k}`;
+    const input = document.createElement("input");
+    input.className = "field-input";
+    input.value = formulas[key] ?? def;
+    input.placeholder = def;
+    input.onchange = () => setFormula(key, input);
+    el.append(label, input);
+  }
 }
 
 // ── UI Update ──────────────────────────────────────────
@@ -1080,6 +1175,7 @@ function openSettings() {
   syncToggle("manualToggle", settings.manual);
   syncToggle("darkToggle", settings.dark);
   syncManualInput();
+  renderCoinInputs();
   lastFocused = document.activeElement;
   modalInputs.modal.focus();
 }
